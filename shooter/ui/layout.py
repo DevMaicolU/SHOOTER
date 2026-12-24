@@ -68,31 +68,31 @@ class UILayout:
     # ------------------------------------------------------------------ #
     @property
     def ui_scale(self) -> float:
-        """Escala para textos, botones e iconos de interfaz."""
+        """Escala para textos, botones e iconos de interfaz (soporta 1080p/QHD)."""
         if (self.width, self.height) == config.SCREEN_SIZE:
             return 1.0
         if self.is_compact:
-            return _clamp(min(self.width, self.height) / 500.0, 0.58, 1.35)
-        return _clamp(min(self.width / config.SCREEN_WIDTH, self.height / config.SCREEN_HEIGHT), 0.7, 1.8)
+            return _clamp(min(self.width, self.height) / 500.0, 0.58, 3.2)
+        return _clamp(min(self.width / config.SCREEN_WIDTH, self.height / config.SCREEN_HEIGHT), 0.7, 3.0)
 
     @property
     def entity_scale(self) -> float:
         """Escala proporcional para nave, enemigos, proyectiles y jefe."""
         if (self.width, self.height) == config.SCREEN_SIZE:
             return 1.0
-        return _clamp(min(self.width / 680.0, self.height / 600.0), 0.58, 1.6)
+        return _clamp(min(self.width / 680.0, self.height / 600.0), 0.58, 2.8)
 
     @property
     def horizontal_speed_scale(self) -> float:
         if self.width == config.SCREEN_WIDTH:
             return 1.0
-        return _clamp(self.width / config.SCREEN_WIDTH, 0.68, 1.6)
+        return _clamp(self.width / config.SCREEN_WIDTH, 0.68, 2.8)
 
     @property
     def vertical_speed_scale(self) -> float:
         if self.height == config.SCREEN_HEIGHT:
             return 1.0
-        return _clamp(self.height / config.SCREEN_HEIGHT, 0.75, 1.55)
+        return _clamp(self.height / config.SCREEN_HEIGHT, 0.75, 3.8)
 
     def font_size(self, base: int, min_px: int = 12) -> int:
         return max(min_px, round(base * self.ui_scale))

@@ -8,6 +8,7 @@ on:
       - "main.py"
       - "shooter/**"
       - "assets/**"
+      - "p4a_recipes/**"
       - "buildozer.spec"
       - ".github/workflows/build_apk.yml"
 
@@ -19,15 +20,18 @@ jobs:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar buildozer.spec presente
-        run: test -f buildozer.spec
+      - name: Verificar archivos críticos del APK
+        run: |
+          test -f buildozer.spec
+          test -f p4a_recipes/pygame/__init__.py
+          test -f assets/images/app_icon.png
 
       - name: Configurar Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Configurar Java 17 (requerido por Android SDK / Gradle)
+      - name: Configurar Java 17 (requerido por Android SDK y Gradle 8)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,31 +44,42 @@ jobs:
             git zip unzip autoconf libtool pkg-config \
             zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
             cmake libffi-dev libssl-dev automake build-essential \
-            libltdl-dev ccache lld
+            libltdl-dev ccache lld patch
 
-      - name: Instalar Buildozer (master) y Cython estable
+      - name: Instalar Buildozer (master), Cython 0.29 y setuptools estable
         run: |
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade pip "setuptools<70" wheel
           pip install "cython==0.29.36" "git+https://github.com/kivy/buildozer.git@master"
 
-      - name: Cache de Buildozer (acelera compilaciones futuras)
+      - name: Cache de Buildozer y NDK (acelera compilaciones futuras)
         uses: actions/cache@v4
         with:
           path: |
             .buildozer
-            ~/.buildozer
-          key: buildozer-u22-ndk25b-bt34-${{ hashFiles('buildozer.spec') }}
+            ~/.buildozer/android/platform/android-ndk-r25b
+            ~/.buildozer/android/platform/apache-ant-1.9.4
+            ~/.buildozer/cache
+          key: buildozer-u22-p4a2024-pg213-${{ hashFiles('buildozer.spec', 'p4a_recipes/pygame/__init__.py') }}
           restore-keys: |
-            buildozer-u22-ndk25b-bt34-
+            buildozer-u22-p4a2024-pg213-
 
-      - name: Preparar Android SDK estable (evita bug build-tools 38.0.0rc2)
+      - name: Preparar Android SDK y wrapper sdkmanager compatible con Buildozer
         run: |
           mkdir -p ~/.buildozer/android/platform
+          rm -rf ~/.buildozer/android/platform/android-sdk
           ln -sfn "$ANDROID_HOME" ~/.buildozer/android/platform/android-sdk
+
           SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" "platform-tools" "build-tools;34.0.0" "platforms;android-33"
+
+          mkdir -p "$ANDROID_HOME/tools/bin"
+          printf '#!/usr/bin/env bash\nexec "%s/cmdline-tools/latest/bin/sdkmanager" "$@"\n' "$ANDROID_HOME" > "$ANDROID_HOME/tools/bin/sdkmanager"
+          chmod +x "$ANDROID_HOME/tools/bin/sdkmanager"
+
+          test -x "$ANDROID_HOME/tools/bin/sdkmanager"
           test -x "$ANDROID_HOME/build-tools/34.0.0/aidl"
+          "$ANDROID_HOME/tools/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --list | head -n 10
 
       - name: Compilar APK de Android
         env:

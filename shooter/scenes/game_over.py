@@ -50,13 +50,14 @@ class GameOverScene(Scene):
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.KEYDOWN:
+            back_key = getattr(pygame, "K_AC_BACK", -1)
             if event.key == pygame.K_r:
                 self._retry()
                 return
             if event.key == pygame.K_l:
                 self._open_leaderboard()
                 return
-            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE):
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE, back_key):
                 self._go_to_menu()
                 return
 

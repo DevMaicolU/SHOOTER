@@ -8,8 +8,8 @@ package.domain = com.maicol
 source.dir = .
 source.include_exts = py,png,jpg,wav,mp3,json
 
-# Excluir servidor, pruebas, scripts, secretos y entornos virtuales del APK
-source.exclude_dirs = .git,.github,.venv,.vscode,.pytest_cache,.ruff_cache,build,dist,bin,data,database,scripts,server,tests
+# Excluir servidor, recetas de compilación, pruebas, scripts y secretos del APK final
+source.exclude_dirs = .git,.github,.venv,.vscode,.pytest_cache,.ruff_cache,build,dist,bin,data,database,p4a_recipes,scripts,server,tests
 source.exclude_patterns = .env,.env.*,*.spec,render.yaml,requirements-server.txt,requirements-dev.txt,README.md
 
 # Versión
@@ -17,7 +17,7 @@ version = 3.2.0
 
 # Dependencias dentro del APK:
 # - openssl + certifi: permiten HTTPS seguro hacia Render desde Android
-# - sdl2 + pygame: receta oficial de python-for-android
+# - sdl2 + pygame (2.1.3 vía receta local): compatible con Python 3.11.5 y NDK 25b
 requirements = python3,openssl,certifi,sdl2,pygame
 
 # Icono HD 512x512 y pantalla completa vertical
@@ -25,8 +25,12 @@ icon.filename = %(source.dir)s/assets/images/app_icon.png
 orientation = portrait
 fullscreen = 1
 
-# Bootstrap SDL2 y permisos Android
+# python-for-android fijado a v2024.01.21 (Python 3.11.5 + NDK 25b + Gradle 8.0.2)
+p4a.branch = v2024.01.21
 p4a.bootstrap = sdl2
+p4a.local_recipes = %(source.dir)s/p4a_recipes
+
+# Permisos y destino Android
 android.permissions = INTERNET,ACCESS_NETWORK_STATE
 android.api = 33
 android.minapi = 24

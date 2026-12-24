@@ -47,7 +47,7 @@ class ParticleSystem:
         self.particles: list[Particle] = []
         self.shockwaves: list[Shockwave] = []
         self.popups: list[FloatingPopup] = []
-        self._popup_font: pygame.font.Font | None = None
+        self._popup_fonts: dict[int, pygame.font.Font] = {}
 
     def explode(
         self,
@@ -143,14 +143,17 @@ class ParticleSystem:
                 pygame.draw.circle(surface, ring_color, (int(w.center.x), int(w.center.y)), r, width)
 
         if self.popups:
-            if self._popup_font is None:
+            font_px = max(16, min(42, surface.get_width() // 34))
+            popup_font = self._popup_fonts.get(font_px)
+            if popup_font is None:
                 try:
-                    self._popup_font = pygame.font.SysFont(config.FONT_MAIN, 18, bold=True)
+                    popup_font = pygame.font.SysFont(config.FONT_MAIN, font_px, bold=True)
                 except (pygame.error, OSError):
-                    self._popup_font = pygame.font.Font(None, 22)
+                    popup_font = pygame.font.Font(None, font_px + 4)
+                self._popup_fonts[font_px] = popup_font
             for pop in self.popups:
                 t = pop.life / pop.max_life
-                rendered = self._popup_font.render(pop.text, True, pop.color)
+                rendered = popup_font.render(pop.text, True, pop.color)
                 rendered.set_alpha(max(40, int(255 * t)))
                 rect = rendered.get_rect(center=(round(pop.pos.x), round(pop.pos.y)))
                 surface.blit(rendered, rect)

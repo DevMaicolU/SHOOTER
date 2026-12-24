@@ -201,8 +201,9 @@ class VictoryScene(Scene):
         self._rebuild_buttons()
 
     def handle_event(self, event: pygame.event.Event) -> None:
+        back_key = getattr(pygame, "K_AC_BACK", -1)
         if event.type == pygame.KEYDOWN and event.key in (
-            pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE, pygame.K_e
+            pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_ESCAPE, pygame.K_e, back_key
         ):
             self._go_to_menu()
             return

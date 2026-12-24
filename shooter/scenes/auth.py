@@ -257,8 +257,12 @@ class AuthScene(Scene):
                 else:
                     self._submit(blocking=False)
                 return
-            if event.key == pygame.K_ESCAPE:
-                self._enter_offline()
+            if event.key in (pygame.K_ESCAPE, getattr(pygame, "K_AC_BACK", -1)):
+                if self.show_keypad:
+                    self.show_keypad = False
+                    self._rebuild_ui()
+                else:
+                    self._enter_offline()
                 return
             if not self._text_input_active and event.unicode and event.unicode.isprintable():
                 self._append_char(event.unicode)

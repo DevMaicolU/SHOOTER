@@ -246,3 +246,33 @@ def test_splash_screen_and_clean_production_menu(game):
     actions = {b.action for b in game.scene.buttons}
     assert "play" in actions and "leaderboard" in actions and "instructions" in actions
     assert "touch" not in actions and "view" not in actions
+
+
+def test_high_dpi_android_1080p_scaling_and_apk_recipes(game):
+    from pathlib import Path
+
+    from shooter.ui import GameplayTouchOverlay
+
+    # Verificar escala porcentual real en pantalla Android 1080x2400
+    hd_layout = UILayout(pygame.Rect(0, 0, 1080, 2400))
+    assert hd_layout.is_portrait and hd_layout.is_compact
+    assert hd_layout.ui_scale > 2.0
+    touch = GameplayTouchOverlay(hd_layout)
+    assert touch.pause_rect.width >= 100
+    assert touch.pause_rect.height >= 100
+
+    game.resize_window((1080, 2400))
+    boss_scene = GameplayScene(game, level_index=len(config.LEVELS) - 1, score=100)
+    game.change_scene(boss_scene)
+    game.step(1 / 60)
+    assert boss_scene.boss is not None
+    assert boss_scene.boss.rect.width >= 550
+    game.resize_window(config.SCREEN_SIZE)
+
+    # Verificar receta local pygame 2.1.3 y buildozer.spec consistentes
+    root = Path(__file__).resolve().parent.parent
+    recipe_txt = (root / "p4a_recipes" / "pygame" / "__init__.py").read_text(encoding="utf-8")
+    spec_txt = (root / "buildozer.spec").read_text(encoding="utf-8")
+    assert 'version = "2.1.3"' in recipe_txt
+    assert "p4a.branch = v2024.01.21" in spec_txt
+    assert "p4a.local_recipes" in spec_txt

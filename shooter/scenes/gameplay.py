@@ -109,8 +109,7 @@ class GameplayScene(Scene):
         return self.assets.image(config.BULLET_IMAGE, size=self._layout.scale_size(raw.get_size()))
 
     def _scaled_boss_image(self) -> pygame.Surface:
-        target_w = self._layout.w(0.56 if self._layout.is_compact else 0.32)
-        target_w = max(120, min(320, target_w))
+        target_w = max(120, self._layout.w(0.56 if self._layout.is_compact else 0.32))
         target_h = max(65, round(target_w * 130 / 240))
         return self.assets.image(config.BOSS_IMAGE, size=(target_w, target_h))
 
@@ -221,7 +220,8 @@ class GameplayScene(Scene):
     # ------------------------------------------------------------------ #
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_ESCAPE, pygame.K_p) and not self.finished:
+            back_key = getattr(pygame, "K_AC_BACK", -1)
+            if event.key in (pygame.K_ESCAPE, pygame.K_p, back_key) and not self.finished:
                 self._toggle_pause()
                 return
             if self.paused:

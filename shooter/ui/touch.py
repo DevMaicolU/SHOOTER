@@ -90,9 +90,9 @@ class GameplayTouchOverlay:
         self.layout = layout
         w, h = layout.width, layout.height
 
-        # Botones de utilidad arriba a la derecha (siempre accesibles)
-        btn_h = max(30, min(44, layout.h(0.055 if layout.is_compact else 0.062)))
-        btn_w = max(34, min(48, layout.w(0.095 if layout.is_compact else 0.055)))
+        # Botones de utilidad arriba a la derecha (escalados en porcentaje puro para 720p/1080p/QHD)
+        btn_h = max(30, layout.h(0.050 if layout.is_compact else 0.060))
+        btn_w = max(34, layout.w(0.105 if layout.is_compact else 0.055))
         gap = max(5, layout.w(0.012))
         margin_r = max(8, layout.w(0.02))
         top_y = max(8, layout.y(0.016))

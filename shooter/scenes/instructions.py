@@ -52,7 +52,8 @@ class InstructionsScene(Scene):
         self._rebuild_buttons()
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        back_keys = (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_RETURN, pygame.K_e)
+        back_key = getattr(pygame, "K_AC_BACK", -1)
+        back_keys = (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_RETURN, pygame.K_e, back_key)
         if event.type == pygame.KEYDOWN and event.key in back_keys:
             self._go_back()
             return

@@ -124,7 +124,8 @@ class LeaderboardScene(Scene):
     # ------------------------------------------------------------------ #
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+            back_key = getattr(pygame, "K_AC_BACK", -1)
+            if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, back_key):
                 self._go_back()
                 return
             if event.key == pygame.K_UP:
