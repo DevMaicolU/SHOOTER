@@ -22,24 +22,30 @@ jobs:
       - name: Verificar buildozer.spec presente
         run: test -f buildozer.spec
 
-      - name: Configurar Python 3.10
+      - name: Configurar Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
+
+      - name: Configurar Java 17 (requerido por Android SDK / Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Instalar dependencias de sistema para Buildozer
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
+            git zip unzip autoconf libtool pkg-config \
             zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
             cmake libffi-dev libssl-dev automake build-essential \
             libltdl-dev ccache lld
 
-      - name: Instalar Buildozer y Cython
+      - name: Instalar Buildozer (master) y Cython estable
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install "cython==0.29.36" buildozer
+          pip install "cython==0.29.36" "git+https://github.com/kivy/buildozer.git@master"
 
       - name: Cache de Buildozer (acelera compilaciones futuras)
         uses: actions/cache@v4
@@ -47,14 +53,25 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-ubuntu22-arm64-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-u22-ndk25b-bt34-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ubuntu22-arm64-
+            buildozer-u22-ndk25b-bt34-
+
+      - name: Preparar Android SDK estable (evita bug build-tools 38.0.0rc2)
+        run: |
+          mkdir -p ~/.buildozer/android/platform
+          ln -sfn "$ANDROID_HOME" ~/.buildozer/android/platform/android-sdk
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platform-tools" "build-tools;34.0.0" "platforms;android-33"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/aidl"
 
       - name: Compilar APK de Android
         env:
           BUILDOZER_WARN_ON_ROOT: "0"
-        run: buildozer -v android debug
+        run: |
+          export ANDROIDSDK="$ANDROID_HOME"
+          buildozer -v android debug
 
       - name: Subir APK listo para descargar
         uses: actions/upload-artifact@v4
