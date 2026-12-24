@@ -1,0 +1,26 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Builds (PyInstaller)
+build/
+dist/
+*.spec
+
+# Datos locales del jugador y secretos
+data/
+.env
+.env.*
+!.env.example
+
+# Editor / SO
+.idea/
+Thumbs.db
+.DS_Store

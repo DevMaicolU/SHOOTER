@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: shooter-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: python -m server
+    healthCheckPath: /api/health
+    envVars:
+      - key: SHOOTER_ENV
+        value: production
+      - key: SHOOTER_DB_ENGINE
+        value: mysql
+      - key: DB_SSL
+        value: "true"
+      - key: DB_SSL_VERIFY
+        value: "true"
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: shooter_db
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SHOOTER_API_SECRET
+        generateValue: true

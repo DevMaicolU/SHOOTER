@@ -1,0 +1,348 @@
+"""Bucle principal, soporte responsivo/móvil, sesión de cuenta y gestor de escenas."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import sys
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import pygame
+
+from . import config
+from .assets import AssetManager
+from .highscore import load_highscore, save_highscore
+from .network import ApiClient, ApiError
+from .scenes import AuthScene, MenuScene, Scene
+from .ui import UILayout, draw_text
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class RunTracker:
+    """Rastrea una partida completa a través de niveles para registrarla en el Leaderboard."""
+
+    client_run_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    started_at: float = field(default_factory=time.monotonic)
+    play_time: float = 0.0
+    kills: int = 0
+    max_combo: int = 1
+    highest_level: int = 1
+    submitted: bool = False
+
+
+class Game:
+    """Inicializa pygame, mantiene la escena activa y ejecuta el bucle."""
+
+    def __init__(
+        self,
+        size: tuple[int, int] | None = None,
+        *,
+        mobile: bool = False,
+        require_auth: bool = False,
+        api_client: ApiClient | None = None,
+    ) -> None:
+        pygame.init()
+        is_dummy = os.environ.get("SDL_VIDEODRIVER") == "dummy"
+        self._display_flags = 0 if is_dummy else pygame.RESIZABLE
+        initial_size = config.MOBILE_SCREEN_SIZE if mobile else (size or config.SCREEN_SIZE)
+        self.screen = pygame.display.set_mode(initial_size, self._display_flags)
+        pygame.display.set_caption(f"{config.TITLE} v{config.VERSION}")
+        self.clock = pygame.time.Clock()
+
+        self.assets = AssetManager()
+        self.assets.preload_sounds()
+        pygame.display.set_icon(self.assets.image(config.PLAYER_IMAGE))
+
+        self.api = api_client or ApiClient()
+        self.require_auth = require_auth
+        self.current_run: RunTracker | None = None
+        self.last_run_result: dict[str, Any] | None = None
+        self.last_run_error: str | None = None
+
+        self.highscore = load_highscore()
+        self.running = True
+        self.show_fps = False
+        self.touch_mode = "auto"  # "auto" | "on" | "off"
+        self.touch_detected = mobile
+        self.is_mobile_view = mobile or UILayout(self.screen_rect).is_portrait
+
+        if require_auth and not self.api.restore_session():
+            self.scene: Scene = AuthScene(self)
+        else:
+            if self.api.cached_stats:
+                self.highscore = max(self.highscore, int(self.api.cached_stats.get("best_score", 0)))
+            self.scene = MenuScene(self)
+        self.scene.on_enter()
+
+    # ------------------------------------------------------------------ #
+    # Seguimiento de partidas y envío al Leaderboard MySQL/API
+    # ------------------------------------------------------------------ #
+    def start_new_run(self, level_number: int = 1) -> RunTracker:
+        self.current_run = RunTracker(highest_level=max(1, level_number))
+        self.last_run_result = None
+        self.last_run_error = None
+        return self.current_run
+
+    def update_run_progress(
+        self,
+        kills_delta: int = 0,
+        combo: int = 1,
+        level_number: int = 1,
+        dt: float = 0.0,
+    ) -> None:
+        if self.current_run is None or self.current_run.submitted:
+            self.start_new_run(level_number)
+        assert self.current_run is not None
+        self.current_run.kills += max(0, kills_delta)
+        self.current_run.max_combo = max(self.current_run.max_combo, min(5, max(1, combo)))
+        self.current_run.highest_level = max(self.current_run.highest_level, level_number)
+        self.current_run.play_time += max(0.0, dt)
+
+    def finish_run(
+        self,
+        outcome: str,
+        score: int,
+        level_reached: int,
+        *,
+        blocking: bool = False,
+    ) -> bool:
+        """Registra la puntuación local y envía la partida al Leaderboard si hay cuenta activa.
+
+        Devuelve ``True`` si es nuevo récord local.
+        """
+        is_local_record = self.submit_score(score)
+        if self.current_run is None:
+            self.current_run = RunTracker(highest_level=level_reached)
+        if self.current_run.submitted:
+            return is_local_record
+
+        self.current_run.submitted = True
+        self.current_run.highest_level = max(self.current_run.highest_level, level_reached)
+        if not self.api.is_authenticated:
+            return is_local_record
+
+        duration = max(0.5, self.current_run.play_time, time.monotonic() - self.current_run.started_at)
+        payload = {
+            "client_run_id": self.current_run.client_run_id,
+            "outcome": outcome,
+            "score": int(max(0, score)),
+            "kills": int(max(0, self.current_run.kills)),
+            "level_reached": int(max(1, min(len(config.LEVELS), self.current_run.highest_level))),
+            "max_combo": int(max(1, min(5, self.current_run.max_combo))),
+            "duration_seconds": round(duration, 2),
+        }
+
+        def _on_done(result: dict[str, Any] | None, err: str | None) -> None:
+            self.last_run_result = result
+            self.last_run_error = err
+
+        if blocking:
+            try:
+                res = self.api.submit_run(payload)
+                _on_done(res, None)
+            except ApiError as exc:
+                _on_done(None, str(exc))
+        else:
+            self.api.submit_run_async(payload, callback=_on_done)
+        return is_local_record
+
+    # ------------------------------------------------------------------ #
+    @property
+    def screen_rect(self) -> pygame.Rect:
+        return self.screen.get_rect()
+
+    @property
+    def layout(self) -> UILayout:
+        return UILayout(self.screen_rect)
+
+    @property
+    def touch_controls_enabled(self) -> bool:
+        """Indica si deben mostrarse los controles táctiles en partida."""
+        if self.touch_mode == "on":
+            return True
+        if self.touch_mode == "off":
+            return False
+        return (
+            self.touch_detected
+            or self.layout.is_compact
+            or sys.platform == "emscripten"
+        )
+
+    def cycle_touch_mode(self) -> str:
+        order = ("auto", "on", "off")
+        idx = (order.index(self.touch_mode) + 1) % len(order) if self.touch_mode in order else 0
+        self.touch_mode = order[idx]
+        self.scene.on_resize(self.screen_rect)
+        return self.touch_mode
+
+    def toggle_touch_controls(self) -> bool:
+        """Activa o desactiva directamente los controles táctiles."""
+        self.touch_mode = "off" if self.touch_controls_enabled else "on"
+        self.scene.on_resize(self.screen_rect)
+        return self.touch_controls_enabled
+
+    def resize_window(self, size: tuple[int, int]) -> None:
+        w = max(config.MIN_SCREEN_WIDTH, int(size[0]))
+        h = max(config.MIN_SCREEN_HEIGHT, int(size[1]))
+        if (w, h) != self.screen.get_size():
+            self.screen = pygame.display.set_mode((w, h), self._display_flags)
+        self.is_mobile_view = UILayout(self.screen_rect).is_portrait
+        self.scene.on_resize(self.screen_rect)
+
+    def toggle_mobile_window(self) -> None:
+        """Alterna entre vista vertical de teléfono y vista PC."""
+        target = config.SCREEN_SIZE if self.layout.is_portrait else config.MOBILE_SCREEN_SIZE
+        self.resize_window(target)
+
+    def change_scene(self, scene: Scene) -> None:
+        self.scene = scene
+        scene.on_enter()
+
+    def submit_score(self, score: int) -> bool:
+        """Registra una puntuación final. Devuelve ``True`` si es nuevo récord."""
+        is_record = save_highscore(score)
+        self.highscore = max(self.highscore, score)
+        return is_record
+
+    def quit(self) -> None:
+        self.running = False
+
+    # ------------------------------------------------------------------ #
+    def _handle_global_event(self, event: pygame.event.Event) -> bool:
+        """Eventos comunes a todas las escenas. ``True`` si se consumió."""
+        if event.type == pygame.QUIT:
+            self.quit()
+            return True
+
+        if event.type == pygame.FINGERDOWN:
+            self.touch_detected = True
+            return False
+
+        if event.type == pygame.VIDEORESIZE:
+            self.resize_window((event.w, event.h))
+            return True
+
+        if event.type == pygame.WINDOWSIZECHANGED:
+            self.resize_window((event.x, event.y))
+            return True
+
+        # No robar atajos de letras (M / T) mientras el usuario escribe en AuthScene
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_F3:
+                self.show_fps = not self.show_fps
+                return True
+            if event.key == pygame.K_F4:
+                self.toggle_mobile_window()
+                return True
+            if not isinstance(self.scene, AuthScene):
+                if event.key == pygame.K_m:
+                    self.assets.toggle_mute()
+                    return True
+                if event.key == pygame.K_t:
+                    self.toggle_touch_controls()
+                    return True
+        return False
+
+    def _draw_overlays(self) -> None:
+        layout = self.layout
+        debug_font = self.assets.font(layout.font_size(16, min_px=11))
+        bottom = layout.height - max(6, layout.h(0.012))
+        if self.assets.muted and not self.touch_controls_enabled:
+            draw_text(
+                self.screen, debug_font, "Sonido: OFF (M)", config.GREY,
+                (layout.width - 10, bottom), "bottomright",
+            )
+        if self.show_fps:
+            draw_text(
+                self.screen, debug_font, f"FPS: {self.clock.get_fps():.0f}",
+                config.GREEN, (10, bottom), "bottomleft",
+            )
+
+    def step(self, dt: float) -> None:
+        """Ejecuta un frame completo (útil también para pruebas automáticas)."""
+        for event in pygame.event.get():
+            if not self._handle_global_event(event):
+                self.scene.handle_event(event)
+        self.scene.update(dt)
+        self.scene.draw(self.screen)
+        self._draw_overlays()
+        pygame.display.flip()
+
+    async def run_async(self) -> None:
+        """Bucle principal asíncrono compatible con escritorio y pygbag (web/móvil)."""
+        try:
+            while self.running:
+                dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
+                self.step(dt)
+                await asyncio.sleep(0)
+        finally:
+            pygame.quit()
+
+    def run(self) -> None:
+        try:
+            asyncio.run(self.run_async())
+        except RuntimeError:
+            try:
+                while self.running:
+                    dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
+                    self.step(dt)
+            finally:
+                pygame.quit()
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="SHOOTER — Juego arcade de naves para PC y teléfono.")
+    parser.add_argument(
+        "--mobile",
+        action="store_true",
+        help="Abre el juego en formato vertical de teléfono con controles táctiles activos.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Omite la pantalla inicial de inicio de sesión (modo práctica sin ranking).",
+    )
+    return parser.parse_args(argv if argv is not None else [])
+
+
+def _try_start_local_server(api_url: str):
+    """Arranca el servidor API local automáticamente si no está encendido todavía."""
+    try:
+        from server.app import ensure_local_server
+        return ensure_local_server(api_url)
+    except Exception as exc:
+        log.debug("Auto-arranque del servidor local omitido: %s", exc)
+        return None
+
+
+async def async_main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
+    args = _parse_args(argv)
+    api = ApiClient()
+    embedded = None if args.offline else _try_start_local_server(api.base_url)
+    try:
+        await Game(mobile=args.mobile, require_auth=not args.offline, api_client=api).run_async()
+    finally:
+        if embedded is not None:
+            embedded.shutdown()
+            embedded.server_close()
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
+    args = _parse_args(argv if argv is not None else sys.argv[1:])
+    api = ApiClient()
+    embedded = None if args.offline else _try_start_local_server(api.base_url)
+    try:
+        Game(mobile=args.mobile, require_auth=not args.offline, api_client=api).run()
+    finally:
+        if embedded is not None:
+            embedded.shutdown()
+            embedded.server_close()

@@ -1,0 +1,22 @@
+[project]
+name = "shooter"
+version = "3.1.0"
+description = "Juego de naves espaciales 2D hecho con pygame."
+authors = [{ name = "Maicol" }]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pygame-ce>=2.5"]
+
+[project.scripts]
+shooter = "shooter.game:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
