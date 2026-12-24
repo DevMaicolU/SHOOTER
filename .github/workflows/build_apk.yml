@@ -51,6 +51,15 @@ jobs:
           python -m pip install --upgrade pip "setuptools<70" wheel
           pip install "cython==0.29.36" "git+https://github.com/kivy/buildozer.git@master"
 
+      - name: Validar lógica y arranque sin ventana antes de compilar
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          PYGAME_HIDE_SUPPORT_PROMPT: "1"
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest
+
       - name: Cache de Buildozer y NDK (acelera compilaciones futuras)
         uses: actions/cache@v4
         with:

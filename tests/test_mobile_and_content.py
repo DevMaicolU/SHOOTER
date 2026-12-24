@@ -248,6 +248,31 @@ def test_splash_screen_and_clean_production_menu(game):
     assert "touch" not in actions and "view" not in actions
 
 
+def test_android_entrypoint_uses_a_valid_display_and_sync_loop(game, monkeypatch, tmp_path):
+    """Regresión para el cierre nativo durante la pantalla `Loading...`."""
+    from shooter.game import Game
+    from shooter.network import ApiClient
+
+    monkeypatch.setenv("ANDROID_ARGUMENT", "1")
+    monkeypatch.setenv("ANDROID_PRIVATE", str(tmp_path / "android-private"))
+    android_game = Game(
+        show_splash=True,
+        api_client=ApiClient(
+            session_file=tmp_path / "session.json",
+            pending_file=tmp_path / "pending.json",
+        ),
+    )
+
+    assert android_game.is_android
+    assert android_game.screen.get_width() > 0
+    assert android_game.screen.get_height() > 0
+
+    # No bloquea la prueba: verifica que Android selecciona el bucle SDL
+    # síncrono y que finaliza correctamente cuando se solicita salir.
+    android_game.quit()
+    android_game.run()
+
+
 def test_high_dpi_android_1080p_scaling_and_apk_recipes(game):
     from pathlib import Path
 

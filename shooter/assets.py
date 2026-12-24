@@ -126,7 +126,11 @@ class AssetManager:
         self._images: dict[tuple, pygame.Surface] = {}
         self._sounds: dict[str, pygame.mixer.Sound | _SilentSound] = {}
         self._fonts: dict[tuple[str, int, bool], pygame.font.Font] = {}
-        self.audio_enabled = self._init_mixer()
+        # SDL_mixer se inicializa bajo demanda. En Android el dispositivo de
+        # audio puede no estar listo durante el bootstrap y una inicialización
+        # temprana deja la aplicación en `Loading...` en algunos teléfonos.
+        self.audio_enabled = False
+        self._mixer_attempted = False
         self.muted = False
 
     # ------------------------------------------------------------------ #
@@ -202,6 +206,9 @@ class AssetManager:
             return self._sounds[key]
 
         snd: pygame.mixer.Sound | _SilentSound = _SilentSound()
+        if not self._mixer_attempted:
+            self._mixer_attempted = True
+            self.audio_enabled = self._init_mixer()
         if self.audio_enabled and key in config.SOUNDS:
             filename, volume = config.SOUNDS[key]
             try:

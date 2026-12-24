@@ -61,22 +61,55 @@ class Game:
             self._display_flags = pygame.RESIZABLE
 
         if self.is_android and size is None:
-            initial_size = (0, 0)
+            # SDL2 acepta `(0, 0)` en algunos backends de escritorio para
+            # pedir la resolución actual, pero el backend Android de pygame
+            # puede abortar el proceso nativo antes de que Python muestre un
+            # traceback. Obtén una resolución válida y conserva un fallback
+            # pequeño para dispositivos/backends que aún no reportan Info().
+            try:
+                display_info = pygame.display.Info()
+                detected_size = (
+                    int(getattr(display_info, "current_w", 0)),
+                    int(getattr(display_info, "current_h", 0)),
+                )
+            except pygame.error:
+                detected_size = (0, 0)
+            initial_size = (
+                detected_size
+                if detected_size[0] > 0 and detected_size[1] > 0
+                else config.MOBILE_SCREEN_SIZE
+            )
         elif mobile:
             initial_size = config.MOBILE_SCREEN_SIZE
         else:
             initial_size = size or config.SCREEN_SIZE
 
-        self.screen = pygame.display.set_mode(initial_size, self._display_flags)
-        pygame.display.set_caption(f"{config.TITLE} v{config.VERSION}")
+        try:
+            self.screen = pygame.display.set_mode(initial_size, self._display_flags)
+        except pygame.error:
+            if not self.is_android:
+                raise
+            # Some devices reject the reported mode while the Android
+            # surface is being attached. Retry once with a known-valid
+            # portrait surface instead of terminating during bootstrap.
+            self.screen = pygame.display.set_mode(config.MOBILE_SCREEN_SIZE, self._display_flags)
+
+        try:
+            pygame.display.set_caption(f"{config.TITLE} v{config.VERSION}")
+        except pygame.error:
+            pass
         self.clock = pygame.time.Clock()
 
         self.assets = AssetManager()
-        self.assets.preload_sounds()
-        try:
-            pygame.display.set_icon(self.assets.image(config.PLAYER_IMAGE))
-        except pygame.error:
-            pass
+        # Do not decode every sound before the first frame. On Android this
+        # used to make the bootstrap stay on `Loading...` and exit on devices
+        # whose SDL_mixer/codec was not ready yet. Sounds are cached lazily by
+        # AssetManager when gameplay actually uses them.
+        if not self.is_android:
+            try:
+                pygame.display.set_icon(self.assets.image(config.PLAYER_IMAGE))
+            except pygame.error:
+                pass
 
         self.api = api_client or ApiClient()
         self.require_auth = require_auth
@@ -381,15 +414,27 @@ class Game:
             pygame.quit()
 
     def run(self) -> None:
+        if self.is_android:
+            self._run_sync()
+            return
         try:
             asyncio.run(self.run_async())
-        except RuntimeError:
-            try:
-                while self.running:
-                    dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
-                    self.step(dt)
-            finally:
-                pygame.quit()
+        except RuntimeError as exc:
+            # A caller may already own an asyncio loop (for example an
+            # interactive desktop host). Fall back only for that condition;
+            # do not hide an unrelated runtime bug from the game loop.
+            if "asyncio.run() cannot be called" not in str(exc) and "already running" not in str(exc):
+                raise
+            self._run_sync()
+
+    def _run_sync(self) -> None:
+        """Bucle SDL directo para Android y hosts sin un event loop asyncio."""
+        try:
+            while self.running:
+                dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
+                self.step(dt)
+        finally:
+            pygame.quit()
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -427,12 +472,16 @@ async def async_main(argv: list[str] | None = None) -> None:
     api = ApiClient()
     embedded = None if args.offline else _try_start_local_server(api.base_url)
     try:
-        await Game(
+        game = Game(
             mobile=args.mobile,
             require_auth=not args.offline,
             show_splash=True,
             api_client=api,
-        ).run_async()
+        )
+        if game.is_android:
+            game.run()
+        else:
+            await game.run_async()
     finally:
         if embedded is not None:
             embedded.shutdown()

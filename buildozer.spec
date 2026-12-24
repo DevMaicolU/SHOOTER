@@ -37,6 +37,8 @@ android.minapi = 24
 android.ndk = 25b
 android.skip_update = True
 android.archs = arm64-v8a
+# Guarda sesión, récord y progreso en el directorio privado escribible de la app.
+android.private_storage = True
 android.allow_backup = True
 android.accept_sdk_license = True
 
