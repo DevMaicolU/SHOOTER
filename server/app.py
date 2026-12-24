@@ -104,10 +104,19 @@ class _APIRequestHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802
         self._send_json(204, {})
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.end_headers()
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         try:
+            if path == "/":
+                self._send_json(200, {"service": "shooter-api", "status": "ok"})
+                return
+
             if path == "/api/health":
                 ok = self.server.repo.ping()
                 self._send_json(200 if ok else 503, {"status": "ok" if ok else "error",

@@ -56,7 +56,7 @@ class ApiClient:
         base_url: str | None = None,
         session_file: Path = config.SESSION_FILE,
         pending_file: Path = config.PENDING_RUNS_FILE,
-        timeout: float = 4.0,
+        timeout: float = 30.0,
     ) -> None:
         self.session_file = session_file
         self.pending_file = pending_file
