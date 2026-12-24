@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import ssl
 import threading
 import urllib.error
 import urllib.request
@@ -27,6 +28,15 @@ class ApiError(Exception):
     def __init__(self, message: str, *, status_code: int = 0) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+def _build_ssl_context() -> ssl.SSLContext | None:
+    """Usa el paquete de certificados ``certifi`` en Android APK si está disponible."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return None
 
 
 def _read_env_api_url() -> str | None:
@@ -163,8 +173,9 @@ class ApiClient:
             headers["Authorization"] = f"Bearer {self.token}"
 
         req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
+        ssl_ctx = _build_ssl_context() if url.startswith("https://") else None
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_ctx) as resp:
                 raw = resp.read().decode("utf-8")
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:

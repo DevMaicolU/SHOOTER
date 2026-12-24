@@ -6,6 +6,7 @@ sin tocar la lógica.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +24,9 @@ VERSION = "3.2.0"
 if getattr(sys, "frozen", False):  # Ejecutable generado con PyInstaller
     BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
     DATA_DIR = Path(sys.executable).parent / "data"
+elif "ANDROID_PRIVATE" in os.environ:  # APK Android (almacenamiento privado escribible)
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    DATA_DIR = Path(os.environ["ANDROID_PRIVATE"]) / "data"
 else:
     BASE_DIR = Path(__file__).resolve().parent.parent
     DATA_DIR = BASE_DIR / "data"
