@@ -34,6 +34,8 @@ class MenuScene(Scene):
 
         mute_label = "Sonido: OFF" if self.assets.muted else "Sonido: ON"
         acct_label = "Cerrar sesión" if self.game.api.is_authenticated else "Iniciar sesión"
+        saved_idx, _saved_score = self.game.get_saved_progress()
+        has_saved = saved_idx > 0
 
         self.buttons = [
             UIButton(
@@ -41,28 +43,58 @@ class MenuScene(Scene):
                 layout.box(0.84 if compact else 0.87, 0.052, 0.28 if compact else 0.20, 0.048),
                 accent=config.TEAL if not self.game.api.is_authenticated else config.ORANGE,
             ),
-            UIButton(
-                "play", "JUGAR",
-                layout.box(0.5, 0.535, btn_w, btn_h * 1.08),
-                accent=config.GREEN, active=True,
-            ),
-            UIButton(
-                "leaderboard", "RANKING GLOBAL",
-                layout.box(0.5, 0.635, btn_w, btn_h),
-                accent=config.YELLOW,
-            ),
-            UIButton(
-                "instructions", "CÓMO JUGAR",
-                layout.box(0.5, 0.728, btn_w, btn_h),
-                accent=config.CYAN,
-            ),
         ]
+
+        if has_saved:
+            saved_lvl = config.LEVELS[saved_idx].number
+            self.buttons.extend([
+                UIButton(
+                    "play", f"CONTINUAR · NIVEL {saved_lvl}",
+                    layout.box(0.5, 0.505, btn_w, btn_h * 1.05),
+                    accent=config.GREEN, active=True,
+                ),
+                UIButton(
+                    "new_game", "NUEVA PARTIDA",
+                    layout.box(0.5, 0.592, btn_w, btn_h * 0.88),
+                    accent=config.TEAL,
+                ),
+                UIButton(
+                    "leaderboard", "RANKING GLOBAL",
+                    layout.box(0.5, 0.675, btn_w, btn_h * 0.92),
+                    accent=config.YELLOW,
+                ),
+                UIButton(
+                    "instructions", "CÓMO JUGAR",
+                    layout.box(0.5, 0.755, btn_w, btn_h * 0.90),
+                    accent=config.CYAN,
+                ),
+            ])
+            bottom_y = 0.835
+        else:
+            self.buttons.extend([
+                UIButton(
+                    "play", "JUGAR",
+                    layout.box(0.5, 0.535, btn_w, btn_h * 1.08),
+                    accent=config.GREEN, active=True,
+                ),
+                UIButton(
+                    "leaderboard", "RANKING GLOBAL",
+                    layout.box(0.5, 0.635, btn_w, btn_h),
+                    accent=config.YELLOW,
+                ),
+                UIButton(
+                    "instructions", "CÓMO JUGAR",
+                    layout.box(0.5, 0.728, btn_w, btn_h),
+                    accent=config.CYAN,
+                ),
+            ])
+            bottom_y = 0.822
 
         if self.game.is_android:
             self.buttons.append(
                 UIButton(
                     "mute", mute_label,
-                    layout.box(0.5, 0.822, btn_w, btn_h * 0.90),
+                    layout.box(0.5, bottom_y, btn_w, btn_h * 0.88),
                     accent=config.YELLOW, active=not self.assets.muted,
                 )
             )
@@ -70,12 +102,12 @@ class MenuScene(Scene):
             self.buttons.extend([
                 UIButton(
                     "mute", mute_label,
-                    layout.box(left_x, 0.822, pair_w, btn_h * 0.90),
+                    layout.box(left_x, bottom_y, pair_w, btn_h * 0.88),
                     accent=config.YELLOW, active=not self.assets.muted,
                 ),
                 UIButton(
                     "quit", "SALIR",
-                    layout.box(right_x, 0.822, pair_w, btn_h * 0.90),
+                    layout.box(right_x, bottom_y, pair_w, btn_h * 0.88),
                     accent=config.RED,
                 ),
             ])
@@ -104,6 +136,8 @@ class MenuScene(Scene):
         action = self.handle_buttons_event(event, self.buttons)
         if action == "play":
             self._start_game()
+        elif action == "new_game":
+            self._start_new_game()
         elif action == "leaderboard":
             self._open_leaderboard()
         elif action == "instructions":
@@ -118,6 +152,13 @@ class MenuScene(Scene):
 
     def _start_game(self) -> None:
         from .gameplay import GameplayScene
+        saved_idx, saved_score = self.game.get_saved_progress()
+        self.game.start_new_run(level_number=config.LEVELS[saved_idx].number)
+        self.game.change_scene(GameplayScene(self.game, level_index=saved_idx, score=saved_score))
+
+    def _start_new_game(self) -> None:
+        from .gameplay import GameplayScene
+        self.game.clear_campaign_progress()
         self.game.start_new_run(level_number=1)
         self.game.change_scene(GameplayScene(self.game, level_index=0, score=0))
 

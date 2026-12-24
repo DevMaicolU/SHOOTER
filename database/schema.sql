@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS player_stats (
     total_kills INT UNSIGNED NOT NULL DEFAULT 0,
     highest_level TINYINT UNSIGNED NOT NULL DEFAULT 1,
     best_combo TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    current_level TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    current_score INT UNSIGNED NOT NULL DEFAULT 0,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id),
     KEY idx_leaderboard_rank (best_score DESC, victories DESC, updated_at ASC),

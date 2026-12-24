@@ -193,6 +193,21 @@ class _APIRequestHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            if path == "/api/progress":
+                auth = self._get_auth_payload(required=True)
+                assert auth is not None
+                body = self._read_json_body()
+                try:
+                    level = int(body.get("level", 1))
+                    score = int(body.get("score", 0))
+                except (TypeError, ValueError) as exc:
+                    raise ValidationError("Nivel o puntuación de progreso inválidos.") from exc
+                if not (1 <= level <= 20) or score < 0 or score > 500_000:
+                    raise ValidationError("Valores de progreso fuera de rango.", status_code=422)
+                stats = self.server.repo.save_progress(auth["uid"], level, score)
+                self._send_json(200, {"stats": stats})
+                return
+
             self._send_json(404, {"error": "Ruta no encontrada."})
         except (ValidationError, RepositoryError) as exc:
             self._send_json(exc.status_code, {"error": str(exc)})

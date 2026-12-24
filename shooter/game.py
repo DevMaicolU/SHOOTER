@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -100,6 +101,65 @@ class Game:
                 self.highscore = max(self.highscore, int(self.api.cached_stats.get("best_score", 0)))
             self.scene = MenuScene(self)
         self.scene.on_enter()
+
+    # ------------------------------------------------------------------ #
+    # Progreso guardado por jugador (checkpoint de nivel al volver al menú)
+    # ------------------------------------------------------------------ #
+    def _progress_key(self) -> str:
+        return self.api.username.lower() if self.api.is_authenticated and self.api.username else "__guest__"
+
+    def _read_progress_store(self) -> dict[str, dict[str, int]]:
+        try:
+            data = json.loads(config.PROGRESS_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (FileNotFoundError, OSError, json.JSONDecodeError):
+            return {}
+
+    def _write_progress_store(self, store: dict[str, dict[str, int]]) -> None:
+        try:
+            config.PROGRESS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            config.PROGRESS_FILE.write_text(json.dumps(store, indent=2), encoding="utf-8")
+        except OSError as exc:
+            log.warning("No se pudo guardar el progreso de nivel: %s", exc)
+
+    def get_saved_progress(self) -> tuple[int, int]:
+        """Devuelve ``(level_index, score)`` guardado para el jugador actual."""
+        max_idx = len(config.LEVELS) - 1
+        key = self._progress_key()
+        store = self._read_progress_store()
+        local = store.get(key)
+        if isinstance(local, dict):
+            lvl = max(1, min(len(config.LEVELS), int(local.get("level", 1))))
+            score = max(0, int(local.get("score", 0)))
+            return (min(max_idx, lvl - 1), score)
+
+        # Si inició sesión en otro dispositivo, recuperar el nivel desde la nube
+        stats = self.api.cached_stats
+        if self.api.is_authenticated and isinstance(stats, dict):
+            lvl = max(1, min(len(config.LEVELS), int(stats.get("current_level", 1))))
+            score = max(0, int(stats.get("current_score", 0)))
+            return (min(max_idx, lvl - 1), score)
+        return (0, 0)
+
+    def save_campaign_progress(self, level_index: int, score: int, *, blocking: bool = False) -> None:
+        """Guarda el nivel actual del jugador para poder continuar desde el menú."""
+        lvl_num = max(1, min(len(config.LEVELS), level_index + 1))
+        safe_score = max(0, int(score))
+        store = self._read_progress_store()
+        store[self._progress_key()] = {"level": lvl_num, "score": safe_score}
+        self._write_progress_store(store)
+        if self.api.is_authenticated:
+            if blocking:
+                try:
+                    self.api.save_progress(lvl_num, safe_score)
+                except ApiError:
+                    pass
+            else:
+                self.api.save_progress_async(lvl_num, safe_score)
+
+    def clear_campaign_progress(self, *, blocking: bool = False) -> None:
+        """Reinicia el checkpoint del jugador al Nivel 1 (al ganar o iniciar nueva partida)."""
+        self.save_campaign_progress(0, 0, blocking=blocking)
 
     # ------------------------------------------------------------------ #
     # Seguimiento de partidas y envío al Leaderboard MySQL/API

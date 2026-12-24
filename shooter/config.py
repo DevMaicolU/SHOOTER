@@ -33,6 +33,7 @@ SOUNDS_DIR = ASSETS_DIR / "sounds"
 HIGHSCORE_FILE = DATA_DIR / "highscore.json"
 SESSION_FILE = DATA_DIR / "session.json"
 PENDING_RUNS_FILE = DATA_DIR / "pending_runs.json"
+PROGRESS_FILE = DATA_DIR / "progress.json"
 DEFAULT_API_URL = "https://shooter-5bn7.onrender.com"
 
 # --------------------------------------------------------------------------- #

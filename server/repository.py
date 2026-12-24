@@ -57,6 +57,8 @@ def _format_stats_row(
     total_kills: int,
     highest_level: int,
     best_combo: int,
+    current_level: int = 1,
+    current_score: int = 0,
     rank: int | None = None,
     total_players: int | None = None,
     points_to_next_rank: int | None = None,
@@ -74,6 +76,8 @@ def _format_stats_row(
         "total_kills": int(total_kills),
         "highest_level": int(highest_level),
         "best_combo": int(best_combo),
+        "current_level": max(1, int(current_level)),
+        "current_score": max(0, int(current_score)),
         "win_rate": win_rate,
     }
     if rank is not None:
@@ -134,8 +138,11 @@ class MySQLRepository:
     SQL_GET_USER_STATS = (
         "SELECT u.id, u.username, s.best_score, s.total_score, s.games_played, "
         "s.victories, s.losses, s.restarts, s.total_kills, s.highest_level, "
-        "s.best_combo, s.updated_at "
+        "s.best_combo, s.current_level, s.current_score, s.updated_at "
         "FROM users u JOIN player_stats s ON s.user_id = u.id WHERE u.id = %s"
+    )
+    SQL_UPDATE_PROGRESS = (
+        "UPDATE player_stats SET current_level = %s, current_score = %s WHERE user_id = %s"
     )
     SQL_COUNT_PLAYERS = "SELECT COUNT(*) FROM player_stats"
     SQL_GET_RANK = (
@@ -157,6 +164,30 @@ class MySQLRepository:
 
     def __init__(self, cfg: ServerConfig) -> None:
         self.cfg = cfg
+        self._schema_checked = False
+
+    def _ensure_progress_columns(self, conn) -> None:
+        if self._schema_checked:
+            return
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'player_stats'",
+                (self.cfg.db_name,),
+            )
+            cols = {row[0] for row in cur.fetchall()}
+            if "current_level" not in cols:
+                cur.execute(
+                    "ALTER TABLE player_stats "
+                    "ADD COLUMN current_level TINYINT UNSIGNED NOT NULL DEFAULT 1"
+                )
+            if "current_score" not in cols:
+                cur.execute(
+                    "ALTER TABLE player_stats "
+                    "ADD COLUMN current_score INT UNSIGNED NOT NULL DEFAULT 0"
+                )
+        conn.commit()
+        self._schema_checked = True
 
     def _connect(self):
         import pymysql
@@ -179,14 +210,34 @@ class MySQLRepository:
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
             kwargs["ssl"] = ctx
-        return pymysql.connect(**kwargs)
+        conn = pymysql.connect(**kwargs)
+        if not self._schema_checked:
+            self._ensure_progress_columns(conn)
+        return conn
 
     def ping(self) -> bool:
         conn = self._connect()
         try:
+            self._ensure_progress_columns(conn)
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 return cur.fetchone() == (1,)
+        finally:
+            conn.close()
+
+    def save_progress(self, user_id: int, level: int, score: int) -> dict[str, Any]:
+        safe_level = max(1, min(20, int(level)))
+        safe_score = max(0, int(score))
+        conn = self._connect()
+        try:
+            self._ensure_progress_columns(conn)
+            with conn.cursor() as cur:
+                cur.execute(self.SQL_UPDATE_PROGRESS, (safe_level, safe_score, user_id))
+            conn.commit()
+            return self.get_user_stats(user_id)
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
 
@@ -317,7 +368,8 @@ class MySQLRepository:
             raise AuthError("Usuario no encontrado.")
         (
             uid, uname, best_score, total_score, games_played,
-            victories, losses, restarts, total_kills, highest_level, best_combo, updated_at,
+            victories, losses, restarts, total_kills, highest_level,
+            best_combo, current_level, current_score, updated_at,
         ) = row
         cur.execute(self.SQL_COUNT_PLAYERS)
         total_players = int(cur.fetchone()[0])
@@ -342,6 +394,8 @@ class MySQLRepository:
             total_kills=total_kills,
             highest_level=highest_level,
             best_combo=best_combo,
+            current_level=current_level,
+            current_score=current_score,
             rank=rank,
             total_players=total_players,
             points_to_next_rank=gap,
@@ -434,6 +488,8 @@ class SQLiteRepository:
                         total_kills INTEGER NOT NULL DEFAULT 0,
                         highest_level INTEGER NOT NULL DEFAULT 1,
                         best_combo INTEGER NOT NULL DEFAULT 1,
+                        current_level INTEGER NOT NULL DEFAULT 1,
+                        current_score INTEGER NOT NULL DEFAULT 0,
                         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
                     );
@@ -453,6 +509,32 @@ class SQLiteRepository:
                     """
                 )
                 conn.commit()
+                # Migración suave si la tabla SQLite ya existía sin estas columnas
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(player_stats)").fetchall()}
+                if "current_level" not in cols:
+                    conn.execute(
+                        "ALTER TABLE player_stats ADD COLUMN current_level INTEGER NOT NULL DEFAULT 1"
+                    )
+                if "current_score" not in cols:
+                    conn.execute(
+                        "ALTER TABLE player_stats ADD COLUMN current_score INTEGER NOT NULL DEFAULT 0"
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def save_progress(self, user_id: int, level: int, score: int) -> dict[str, Any]:
+        safe_level = max(1, min(20, int(level)))
+        safe_score = max(0, int(score))
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "UPDATE player_stats SET current_level = ?, current_score = ? WHERE user_id = ?",
+                    (safe_level, safe_score, user_id),
+                )
+                conn.commit()
+                return self._fetch_user_stats_conn(conn, user_id)
             finally:
                 conn.close()
 
@@ -612,7 +694,7 @@ class SQLiteRepository:
         row = conn.execute(
             "SELECT u.id, u.username, s.best_score, s.total_score, s.games_played, "
             "s.victories, s.losses, s.restarts, s.total_kills, s.highest_level, "
-            "s.best_combo, s.updated_at "
+            "s.best_combo, s.current_level, s.current_score, s.updated_at "
             "FROM users u JOIN player_stats s ON s.user_id = u.id WHERE u.id = ?",
             (user_id,),
         ).fetchone()
@@ -620,7 +702,8 @@ class SQLiteRepository:
             raise AuthError("Usuario no encontrado.")
         (
             uid, uname, best_score, total_score, games_played,
-            victories, losses, restarts, total_kills, highest_level, best_combo, updated_at,
+            victories, losses, restarts, total_kills, highest_level,
+            best_combo, current_level, current_score, updated_at,
         ) = row
         total_players = int(conn.execute("SELECT COUNT(*) FROM player_stats").fetchone()[0])
         rank = int(
@@ -650,6 +733,8 @@ class SQLiteRepository:
             total_kills=total_kills,
             highest_level=highest_level,
             best_combo=best_combo,
+            current_level=current_level,
+            current_score=current_score,
             rank=rank,
             total_players=total_players,
             points_to_next_rank=gap,

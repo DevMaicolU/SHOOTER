@@ -328,3 +328,35 @@ class ApiClient:
         thread = threading.Thread(target=_worker, daemon=True)
         thread.start()
         return thread
+
+    def save_progress(self, level: int, score: int) -> dict[str, Any] | None:
+        """Guarda el nivel actual del jugador en el servidor (checkpoint)."""
+        if not self.is_authenticated:
+            return None
+        res = self._request(
+            "POST",
+            "/api/progress",
+            {"level": max(1, int(level)), "score": max(0, int(score))},
+            auth=True,
+        )
+        stats = res.get("stats")
+        if isinstance(stats, dict):
+            self.cached_stats = stats
+            self._save_session()
+        return res
+
+    def save_progress_async(self, level: int, score: int) -> None:
+        if not self.is_authenticated:
+            return
+        if isinstance(self.cached_stats, dict):
+            self.cached_stats["current_level"] = max(1, int(level))
+            self.cached_stats["current_score"] = max(0, int(score))
+            self._save_session()
+
+        def _worker() -> None:
+            try:
+                self.save_progress(level, score)
+            except ApiError:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()

@@ -152,6 +152,7 @@ class VictoryScene(Scene):
         super().__init__(game)
         self.score = score
         self.new_record = game.finish_run("victory", score, len(config.LEVELS))
+        game.clear_campaign_progress()
         self.rank_label, self.rank_color = compute_pilot_rank(score)
         self.rng = random.Random(777)
         self.background = self.assets.background(config.LEVELS[-1].background, size=game.screen_rect.size)

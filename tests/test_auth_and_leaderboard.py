@@ -311,3 +311,48 @@ def test_ensure_local_server_autostarts_automatically(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_per_player_level_checkpoint_persists_and_isolates_accounts(live_api, monkeypatch):
+    from shooter import config as cfg_mod
+
+    url, tmp_path, _ = live_api
+    monkeypatch.setattr(cfg_mod, "PROGRESS_FILE", tmp_path / "progress.json")
+
+    # Jugador A llega al Nivel 3 con 65 pts, pierde y vuelve al menú
+    c_a = make_client(url, tmp_path, "player_a")
+    c_a.register("PilotoA", "ClaveA123")
+    game_a = Game(api_client=c_a)
+    game_a.save_campaign_progress(2, 65, blocking=True)  # índice 2 = Nivel 3
+    game_a.change_scene(MenuScene(game_a))
+
+    play_btn = next(b for b in game_a.scene.buttons if b.action == "play")
+    assert "NIVEL 3" in play_btn.label
+    assert any(b.action == "new_game" for b in game_a.scene.buttons)
+
+    # Continuar abre exactamente en el Nivel 3 con 65 pts
+    game_a.scene._start_game()
+    assert isinstance(game_a.scene, GameplayScene)
+    assert game_a.scene.level.number == 3
+    assert game_a.scene.score == 65
+
+    # Jugador B tiene su propio progreso independiente (Nivel 1 -> "JUGAR")
+    c_b = make_client(url, tmp_path, "player_b")
+    c_b.register("PilotoB", "ClaveB123")
+    game_b = Game(api_client=c_b)
+    play_b = next(b for b in game_b.scene.buttons if b.action == "play")
+    assert play_b.label == "JUGAR"
+    assert not any(b.action == "new_game" for b in game_b.scene.buttons)
+
+    # Jugador A inicia sesión en otro dispositivo (sin progress.json local) -> recupera Nivel 3 de la nube
+    monkeypatch.setattr(cfg_mod, "PROGRESS_FILE", tmp_path / "other_device_progress.json")
+    c_a2 = make_client(url, tmp_path, "player_a_phone2")
+    c_a2.login("PilotoA", "ClaveA123")
+    game_a2 = Game(api_client=c_a2)
+    assert game_a2.get_saved_progress() == (2, 65)
+
+    # Nueva partida reinicia al Nivel 1
+    game_a2.scene._start_new_game()
+    assert isinstance(game_a2.scene, GameplayScene)
+    assert game_a2.scene.level.number == 1
+    assert game_a2.scene.score == 0

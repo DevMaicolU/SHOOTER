@@ -37,6 +37,7 @@ def game(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HIGHSCORE_FILE", hs_file)
     monkeypatch.setattr(config, "SESSION_FILE", tmp_path / "session.json")
     monkeypatch.setattr(config, "PENDING_RUNS_FILE", tmp_path / "pending_runs.json")
+    monkeypatch.setattr(config, "PROGRESS_FILE", tmp_path / "progress.json")
     monkeypatch.setattr(game_module, "load_highscore", lambda: highscore.load_highscore(hs_file))
     monkeypatch.setattr(game_module, "save_highscore", lambda s: highscore.save_highscore(s, hs_file))
     from shooter.network import ApiClient

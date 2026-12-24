@@ -49,6 +49,7 @@ class GameplayScene(Scene):
         self.score = score
         self.kills = 0
         self.rng = rng or random.Random()
+        self.game.save_campaign_progress(level_index, score)
 
         self.bounds = game.screen_rect
         self._layout = UILayout(self.bounds)
