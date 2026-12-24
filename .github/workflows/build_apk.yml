@@ -19,6 +19,9 @@ jobs:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
+      - name: Verificar buildozer.spec presente
+        run: test -f buildozer.spec
+
       - name: Configurar Python 3.10
         uses: actions/setup-python@v5
         with:
@@ -36,7 +39,7 @@ jobs:
       - name: Instalar Buildozer y Cython
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install "cython<3" buildozer
+          pip install "cython==0.29.36" buildozer
 
       - name: Cache de Buildozer (acelera compilaciones futuras)
         uses: actions/cache@v4
@@ -44,13 +47,14 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-ubuntu22-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-ubuntu22-arm64-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ubuntu22-
+            buildozer-ubuntu22-arm64-
 
       - name: Compilar APK de Android
-        run: |
-          yes | buildozer -v android debug
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
+        run: buildozer -v android debug
 
       - name: Subir APK listo para descargar
         uses: actions/upload-artifact@v4

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import random
 from pathlib import Path
 
@@ -227,10 +228,29 @@ class AssetManager:
             self.sound(key)
 
     # ------------------------------------------------------------------ #
-    # Fuentes
+    # Fuentes (con respaldo seguro para Android / Roboto / FreeSans)
     # ------------------------------------------------------------------ #
     def font(self, size: int, name: str = config.FONT_MAIN, bold: bool = False) -> pygame.font.Font:
         key = (name, size, bold)
         if key not in self._fonts:
-            self._fonts[key] = pygame.font.SysFont(name, size, bold=bold)
+            loaded: pygame.font.Font | None = None
+            if "ANDROID_ARGUMENT" in os.environ:
+                candidates = (
+                    ("/system/fonts/Roboto-Bold.ttf", "/system/fonts/DroidSans-Bold.ttf")
+                    if bold
+                    else ("/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf")
+                )
+                for font_path in candidates:
+                    if Path(font_path).is_file():
+                        try:
+                            loaded = pygame.font.Font(font_path, size)
+                            break
+                        except (pygame.error, OSError):
+                            pass
+            if loaded is None:
+                try:
+                    loaded = pygame.font.SysFont(name, size, bold=bold)
+                except (pygame.error, OSError):
+                    loaded = pygame.font.Font(None, size)
+            self._fonts[key] = loaded
         return self._fonts[key]

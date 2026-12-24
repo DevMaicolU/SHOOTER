@@ -59,7 +59,10 @@ class PowerUp(pygame.sprite.Sprite):
         pygame.draw.circle(surf, (14, 18, 38, 225), center, max(4, radius - 2))
         pygame.draw.circle(surf, color, center, max(4, radius - 1), width=2)
 
-        font = pygame.font.SysFont(config.FONT_MAIN, max(12, int(size * 0.52)), bold=True)
+        try:
+            font = pygame.font.SysFont(config.FONT_MAIN, max(12, int(size * 0.52)), bold=True)
+        except (pygame.error, OSError):
+            font = pygame.font.Font(None, max(14, int(size * 0.62)))
         txt = font.render(glyph, True, config.WHITE)
         surf.blit(txt, txt.get_rect(center=center))
 

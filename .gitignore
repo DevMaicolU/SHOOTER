@@ -9,10 +9,13 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Builds (PyInstaller)
+# Builds (PyInstaller y Buildozer)
 build/
 dist/
+bin/
+.buildozer/
 *.spec
+!buildozer.spec
 
 # Datos locales del jugador y secretos
 data/

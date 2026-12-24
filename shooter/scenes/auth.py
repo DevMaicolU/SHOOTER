@@ -102,14 +102,17 @@ class AuthScene(Scene):
             rect = self.password_rect if self.active_field == "password" else self.username_rect
             if rect.width > 0:
                 pygame.key.set_text_input_rect(rect)
-        except pygame.error:
+        except (pygame.error, AttributeError):
             self._text_input_active = False
+            if self.game.is_android and not self.show_keypad:
+                self.show_keypad = True
+                self._rebuild_ui()
 
     def _disable_text_input(self) -> None:
         self._text_input_active = False
         try:
             pygame.key.stop_text_input()
-        except pygame.error:
+        except (pygame.error, AttributeError):
             pass
 
     # ------------------------------------------------------------------ #

@@ -73,7 +73,10 @@ class Game:
 
         self.assets = AssetManager()
         self.assets.preload_sounds()
-        pygame.display.set_icon(self.assets.image(config.PLAYER_IMAGE))
+        try:
+            pygame.display.set_icon(self.assets.image(config.PLAYER_IMAGE))
+        except pygame.error:
+            pass
 
         self.api = api_client or ApiClient()
         self.require_auth = require_auth
@@ -310,7 +313,8 @@ class Game:
             self.resize_window((event.w, event.h))
             return True
 
-        if event.type == pygame.WINDOWSIZECHANGED:
+        win_size_changed = getattr(pygame, "WINDOWSIZECHANGED", None)
+        if win_size_changed is not None and event.type == win_size_changed:
             self.resize_window((event.x, event.y))
             return True
 
@@ -404,7 +408,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _try_start_local_server(api_url: str):
-    """Arranca el servidor API local automáticamente si no está encendido todavía."""
+    """Arranca el servidor API local automáticamente solo si la URL es localhost."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        return None
+    if not api_url.startswith(("http://127.0.0.1", "http://localhost")):
+        return None
     try:
         from server.app import ensure_local_server
         return ensure_local_server(api_url)

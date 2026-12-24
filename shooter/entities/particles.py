@@ -130,7 +130,9 @@ class ParticleSystem:
         for p in self.particles:
             t = p.life / p.max_life
             color = (int(p.color[0] * t), int(p.color[1] * t), int(p.color[2] * t))
-            pygame.draw.circle(surface, color, p.pos, max(1.0, p.radius * t))
+            pygame.draw.circle(
+                surface, color, (round(p.pos.x), round(p.pos.y)), max(1, round(p.radius * t))
+            )
 
         for w in self.shockwaves:
             t = w.life / w.max_life
@@ -142,7 +144,10 @@ class ParticleSystem:
 
         if self.popups:
             if self._popup_font is None:
-                self._popup_font = pygame.font.SysFont(config.FONT_MAIN, 18, bold=True)
+                try:
+                    self._popup_font = pygame.font.SysFont(config.FONT_MAIN, 18, bold=True)
+                except (pygame.error, OSError):
+                    self._popup_font = pygame.font.Font(None, 22)
             for pop in self.popups:
                 t = pop.life / pop.max_life
                 rendered = self._popup_font.render(pop.text, True, pop.color)

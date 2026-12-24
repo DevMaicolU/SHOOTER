@@ -233,7 +233,13 @@ class GameplayScene(Scene):
             if event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_x, pygame.K_b) and not self.finished:
                 self.activate_nova()
                 return
-        elif event.type == pygame.WINDOWFOCUSLOST and not self.finished:
+        elif (
+            event.type in (
+                getattr(pygame, "WINDOWFOCUSLOST", -1),
+                getattr(pygame, "APP_WILLENTERBACKGROUND", -1),
+            )
+            and not self.finished
+        ):
             self.paused = True
             self.touch.reset_pointers()
             return
