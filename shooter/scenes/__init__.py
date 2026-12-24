@@ -7,6 +7,7 @@ from .gameplay import GameplayScene
 from .instructions import InstructionsScene
 from .leaderboard import LeaderboardScene
 from .menu import MenuScene
+from .splash import SplashScene
 from .transitions import EndingScene, LevelCompleteScene, VictoryScene
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "LevelCompleteScene",
     "MenuScene",
     "Scene",
+    "SplashScene",
     "VictoryScene",
 ]

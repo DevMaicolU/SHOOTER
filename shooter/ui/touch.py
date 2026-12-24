@@ -99,7 +99,7 @@ class GameplayTouchOverlay:
 
         self.pause_rect = pygame.Rect(w - margin_r - btn_w, top_y, btn_w, btn_h)
         self.mute_rect = pygame.Rect(self.pause_rect.left - gap - btn_w, top_y, btn_w, btn_h)
-        self.touch_rect = pygame.Rect(self.mute_rect.left - gap - btn_w, top_y, btn_w, btn_h)
+        self.touch_rect = pygame.Rect(0, 0, 0, 0)
 
         # Panel inferior de controles táctiles (17% de altura)
         deck_h = max(92, layout.h(0.175 if layout.is_compact else 0.165))
@@ -120,11 +120,11 @@ class GameplayTouchOverlay:
 
     @property
     def top_buttons_left(self) -> int:
-        return self.touch_rect.left
+        return self.mute_rect.left
 
     @property
     def top_buttons_width(self) -> int:
-        return self.layout.width - self.touch_rect.left + max(8, self.layout.w(0.015))
+        return self.layout.width - self.mute_rect.left + max(8, self.layout.w(0.015))
 
     def reset_pointers(self) -> None:
         self._pointers.clear()
@@ -275,7 +275,7 @@ class GameplayTouchOverlay:
         nova_charge: int,
         now_ms: float,
     ) -> None:
-        # 1. Botones superiores de utilidad (siempre visibles y clicables)
+        # 1. Botones superiores limpios de utilidad (Pausa y Sonido)
         self._draw_pill(surface, assets, self.pause_rect, "||", config.CYAN, active=False)
         self._draw_pill(
             surface,
@@ -285,14 +285,6 @@ class GameplayTouchOverlay:
             config.GREY if muted else config.YELLOW,
             active=not muted,
             sublabel="SND",
-        )
-        self._draw_pill(
-            surface,
-            assets,
-            self.touch_rect,
-            "TAC",
-            config.GREEN if show_controls else config.GREY,
-            active=show_controls,
         )
 
         if not show_controls:

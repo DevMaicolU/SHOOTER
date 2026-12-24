@@ -18,7 +18,7 @@ from . import config
 from .assets import AssetManager
 from .highscore import load_highscore, save_highscore
 from .network import ApiClient, ApiError
-from .scenes import AuthScene, MenuScene, Scene
+from .scenes import AuthScene, MenuScene, Scene, SplashScene
 from .ui import UILayout, draw_text
 
 log = logging.getLogger(__name__)
@@ -46,12 +46,26 @@ class Game:
         *,
         mobile: bool = False,
         require_auth: bool = False,
+        show_splash: bool = False,
         api_client: ApiClient | None = None,
     ) -> None:
         pygame.init()
         is_dummy = os.environ.get("SDL_VIDEODRIVER") == "dummy"
-        self._display_flags = 0 if is_dummy else pygame.RESIZABLE
-        initial_size = config.MOBILE_SCREEN_SIZE if mobile else (size or config.SCREEN_SIZE)
+        self.is_android = "ANDROID_ARGUMENT" in os.environ
+        if is_dummy:
+            self._display_flags = 0
+        elif self.is_android:
+            self._display_flags = pygame.FULLSCREEN
+        else:
+            self._display_flags = pygame.RESIZABLE
+
+        if self.is_android and size is None:
+            initial_size = (0, 0)
+        elif mobile:
+            initial_size = config.MOBILE_SCREEN_SIZE
+        else:
+            initial_size = size or config.SCREEN_SIZE
+
         self.screen = pygame.display.set_mode(initial_size, self._display_flags)
         pygame.display.set_caption(f"{config.TITLE} v{config.VERSION}")
         self.clock = pygame.time.Clock()
@@ -70,11 +84,17 @@ class Game:
         self.running = True
         self.show_fps = False
         self.touch_mode = "auto"  # "auto" | "on" | "off"
-        self.touch_detected = mobile
-        self.is_mobile_view = mobile or UILayout(self.screen_rect).is_portrait
+        self.touch_detected = mobile or self.is_android
+        self.is_mobile_view = mobile or self.is_android or UILayout(self.screen_rect).is_portrait
 
-        if require_auth and not self.api.restore_session():
-            self.scene: Scene = AuthScene(self)
+        # Transición suave (fade-in) al cambiar de pantalla
+        self._fade_alpha = 0.0
+        self._fade_surf: pygame.Surface | None = None
+
+        if show_splash:
+            self.scene: Scene = SplashScene(self, require_auth=require_auth)
+        elif require_auth and not self.api.restore_session():
+            self.scene = AuthScene(self)
         else:
             if self.api.cached_stats:
                 self.highscore = max(self.highscore, int(self.api.cached_stats.get("best_score", 0)))
@@ -203,6 +223,7 @@ class Game:
 
     def change_scene(self, scene: Scene) -> None:
         self.scene = scene
+        self._fade_alpha = 210.0
         scene.on_enter()
 
     def submit_score(self, score: int) -> bool:
@@ -251,6 +272,14 @@ class Game:
         return False
 
     def _draw_overlays(self) -> None:
+        if self._fade_alpha > 1.0:
+            size = self.screen.get_size()
+            if self._fade_surf is None or self._fade_surf.get_size() != size:
+                self._fade_surf = pygame.Surface(size)
+                self._fade_surf.fill(config.BLACK)
+            self._fade_surf.set_alpha(int(self._fade_alpha))
+            self.screen.blit(self._fade_surf, (0, 0))
+
         layout = self.layout
         debug_font = self.assets.font(layout.font_size(16, min_px=11))
         bottom = layout.height - max(6, layout.h(0.012))
@@ -271,6 +300,8 @@ class Game:
             if not self._handle_global_event(event):
                 self.scene.handle_event(event)
         self.scene.update(dt)
+        if self._fade_alpha > 0.0:
+            self._fade_alpha = max(0.0, self._fade_alpha - 950.0 * dt)
         self.scene.draw(self.screen)
         self._draw_overlays()
         pygame.display.flip()
@@ -328,7 +359,12 @@ async def async_main(argv: list[str] | None = None) -> None:
     api = ApiClient()
     embedded = None if args.offline else _try_start_local_server(api.base_url)
     try:
-        await Game(mobile=args.mobile, require_auth=not args.offline, api_client=api).run_async()
+        await Game(
+            mobile=args.mobile,
+            require_auth=not args.offline,
+            show_splash=True,
+            api_client=api,
+        ).run_async()
     finally:
         if embedded is not None:
             embedded.shutdown()
@@ -341,7 +377,12 @@ def main(argv: list[str] | None = None) -> None:
     api = ApiClient()
     embedded = None if args.offline else _try_start_local_server(api.base_url)
     try:
-        Game(mobile=args.mobile, require_auth=not args.offline, api_client=api).run()
+        Game(
+            mobile=args.mobile,
+            require_auth=not args.offline,
+            show_splash=True,
+            api_client=api,
+        ).run()
     finally:
         if embedded is not None:
             embedded.shutdown()

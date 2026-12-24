@@ -1,4 +1,4 @@
-"""Pantalla de inicio (menú principal) responsiva con cuenta y acceso al Leaderboard."""
+"""Pantalla de inicio (menú principal) pulida y lista para PC y APK móvil."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 import pygame
 
 from .. import config
-from ..ui import ScrollingBackground, UIButton, UILayout, draw_panel, draw_text_fitted
+from ..ui import ScrollingBackground, Starfield, UIButton, UILayout, draw_panel, draw_text_fitted
 from .base import Scene
 
 
@@ -15,73 +15,75 @@ class MenuScene(Scene):
     def __init__(self, game) -> None:
         super().__init__(game)
         self.background = self._build_background(game.screen_rect.size)
+        self.starfield = Starfield(game.screen_rect.size, count=65, seed=7)
         self.buttons: list[UIButton] = []
         self._rebuild_buttons()
 
     def _build_background(self, size: tuple[int, int]) -> ScrollingBackground:
-        return ScrollingBackground(self.assets.background(config.LEVELS[0].background, size=size), 22)
+        return ScrollingBackground(self.assets.background(config.LEVELS[0].background, size=size), 18)
 
     def _rebuild_buttons(self) -> None:
         layout = self.layout
         compact = layout.is_compact
-        btn_w = 0.80 if compact else 0.46
-        btn_h = 0.064 if compact else 0.072
-        half_gap = 0.02 if compact else 0.015
+        btn_w = 0.80 if compact else 0.44
+        btn_h = 0.070 if compact else 0.078
+        half_gap = 0.02 if compact else 0.016
         pair_w = (btn_w - half_gap) / 2
         left_x = 0.5 - (pair_w / 2 + half_gap / 2)
         right_x = 0.5 + (pair_w / 2 + half_gap / 2)
 
-        touch_label = f"Táctil: {self.game.touch_mode.upper()}"
-        view_label = "Vista: PC" if layout.is_portrait else "Vista: Teléfono"
         mute_label = "Sonido: OFF" if self.assets.muted else "Sonido: ON"
-        acct_label = "CERRAR SESIÓN" if self.game.api.is_authenticated else "INICIAR SESIÓN"
+        acct_label = "Cerrar sesión" if self.game.api.is_authenticated else "Iniciar sesión"
 
         self.buttons = [
             UIButton(
                 "account", acct_label,
-                layout.box(0.84 if compact else 0.87, 0.045, 0.28 if compact else 0.20, 0.048),
+                layout.box(0.84 if compact else 0.87, 0.052, 0.28 if compact else 0.20, 0.048),
                 accent=config.TEAL if not self.game.api.is_authenticated else config.ORANGE,
             ),
             UIButton(
-                "play", "JUGAR CAMPAÑA",
-                layout.box(0.5, 0.48, btn_w, btn_h),
+                "play", "JUGAR",
+                layout.box(0.5, 0.535, btn_w, btn_h * 1.08),
                 accent=config.GREEN, active=True,
             ),
             UIButton(
-                "leaderboard", "LEADERBOARD & STATS",
-                layout.box(0.5, 0.562, btn_w, btn_h),
+                "leaderboard", "RANKING GLOBAL",
+                layout.box(0.5, 0.635, btn_w, btn_h),
                 accent=config.YELLOW,
             ),
             UIButton(
                 "instructions", "CÓMO JUGAR",
-                layout.box(0.5, 0.642, btn_w, btn_h * 0.94),
+                layout.box(0.5, 0.728, btn_w, btn_h),
                 accent=config.CYAN,
             ),
-            UIButton(
-                "touch", touch_label,
-                layout.box(left_x, 0.722, pair_w, btn_h * 0.90),
-                accent=config.TEAL, active=self.game.touch_controls_enabled,
-            ),
-            UIButton(
-                "view", view_label,
-                layout.box(right_x, 0.722, pair_w, btn_h * 0.90),
-                accent=config.PURPLE, active=layout.is_portrait,
-            ),
-            UIButton(
-                "mute", mute_label,
-                layout.box(left_x, 0.798, pair_w, btn_h * 0.86),
-                accent=config.YELLOW, active=not self.assets.muted,
-            ),
-            UIButton(
-                "quit", "SALIR",
-                layout.box(right_x, 0.798, pair_w, btn_h * 0.86),
-                accent=config.RED,
-            ),
         ]
+
+        if self.game.is_android:
+            self.buttons.append(
+                UIButton(
+                    "mute", mute_label,
+                    layout.box(0.5, 0.822, btn_w, btn_h * 0.90),
+                    accent=config.YELLOW, active=not self.assets.muted,
+                )
+            )
+        else:
+            self.buttons.extend([
+                UIButton(
+                    "mute", mute_label,
+                    layout.box(left_x, 0.822, pair_w, btn_h * 0.90),
+                    accent=config.YELLOW, active=not self.assets.muted,
+                ),
+                UIButton(
+                    "quit", "SALIR",
+                    layout.box(right_x, 0.822, pair_w, btn_h * 0.90),
+                    accent=config.RED,
+                ),
+            ])
 
     # ------------------------------------------------------------------ #
     def on_resize(self, rect: pygame.Rect) -> None:
         self.background = self._build_background(rect.size)
+        self.starfield.resize(rect.size)
         self._rebuild_buttons()
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -108,11 +110,6 @@ class MenuScene(Scene):
             self._open_instructions()
         elif action == "account":
             self._handle_account_button()
-        elif action == "touch":
-            self.game.cycle_touch_mode()
-            self._rebuild_buttons()
-        elif action == "view":
-            self.game.toggle_mobile_window()
         elif action == "mute":
             self.assets.toggle_mute()
             self._rebuild_buttons()
@@ -142,70 +139,84 @@ class MenuScene(Scene):
     def update(self, dt: float) -> None:
         super().update(dt)
         self.background.update(dt)
+        self.starfield.update(dt)
 
     def draw(self, surface: pygame.Surface) -> None:
         self.background.draw(surface)
+        self.starfield.draw(surface)
         layout = UILayout(surface.get_rect())
         cx = layout.x(0.5)
         max_w = layout.w(0.90)
 
-        # Barra superior con estado de cuenta
-        pill = layout.box(0.35 if layout.is_compact else 0.36, 0.045,
-                          0.64 if layout.is_compact else 0.66, 0.048, anchor="center")
-        draw_panel(surface, pill, fill=(12, 18, 42, 195),
-                   border=config.TEAL if self.game.api.is_authenticated else config.GREY, radius=8)
+        # Barra superior limpia con perfil del piloto
+        pill = layout.box(
+            0.35 if layout.is_compact else 0.36, 0.052,
+            0.64 if layout.is_compact else 0.66, 0.048, anchor="center",
+        )
+        draw_panel(
+            surface, pill, fill=(12, 18, 42, 200),
+            border=config.TEAL if self.game.api.is_authenticated else (70, 85, 115), radius=10,
+        )
         if self.game.api.is_authenticated:
             stats = self.game.api.cached_stats or {}
             best = max(self.game.highscore, int(stats.get("best_score", 0)))
             rank = stats.get("rank")
-            rank_str = f" · #{rank}" if rank else ""
-            acct_text = f"Piloto: {self.game.api.username}{rank_str} · Mejor: {best}"
+            rank_str = f"  ·  #{rank}" if rank else ""
+            acct_text = f"Piloto: {self.game.api.username}{rank_str}  ·  Mejor: {best}"
             acct_col = config.TEAL
         else:
-            acct_text = "Modo local (Inicia sesión para guardar en Leaderboard)"
+            acct_text = f"Sin cuenta  ·  Récord: {self.game.highscore}"
             acct_col = config.GREY
         draw_text_fitted(
             surface, self.assets, acct_text,
             layout.font_size(14, min_px=10), acct_col,
-            pill.center, max_width=pill.width - 12, anchor="center", bold=True, shadow=False,
+            pill.center, max_width=pill.width - 14, anchor="center", bold=True, shadow=False,
         )
 
-        draw_text_fitted(
-            surface, self.assets, "BIENVENIDO A",
-            layout.font_size(24, min_px=14), config.WHITE,
-            (cx, layout.y(0.115)), max_w, bold=True,
-        )
+        # Título principal con subtítulo limpio
         draw_text_fitted(
             surface, self.assets, config.TITLE,
-            layout.font_size(config.FONT_SIZE_TITLE, min_px=34), config.CYAN,
-            (cx, layout.y(0.19)), max_w, bold=True,
+            layout.font_size(60, min_px=38), config.CYAN,
+            (cx, layout.y(0.185)), max_w, bold=True,
         )
         draw_text_fitted(
             surface, self.assets,
-            f"{len(config.LEVELS)} Niveles  ·  Jefe Final OMEGA  ·  Leaderboard MySQL",
+            f"{len(config.LEVELS)} Niveles  ·  Jefe Final OMEGA  ·  Ranking Global",
             layout.font_size(15, min_px=11), config.GREY,
             (cx, layout.y(0.252)), max_w,
         )
 
-        # Nave flotando con escala proporcional
-        ship_size = layout.scale_size((92, 70))
+        # Nave flotando con aura sutil y propulsor animado
+        ship_cy = layout.y(0.375)
+        bob = math.sin(self.time / 340.0) * max(5, layout.h(0.012))
+        ship_size = layout.scale_size((96, 72))
         ship = self.assets.image(config.PLAYER_IMAGE, size=ship_size)
-        bob = math.sin(self.time / 380) * max(4, layout.h(0.011))
-        ship_rect = ship.get_rect(center=(cx, round(layout.y(0.355) + bob)))
+        ship_rect = ship.get_rect(center=(cx, round(ship_cy + bob)))
+
+        aura_r = max(32, ship_rect.width // 2 + 12 + int(3 * math.sin(self.time / 280.0)))
+        aura = pygame.Surface((aura_r * 2 + 4, aura_r * 2 + 4), pygame.SRCALPHA)
+        pygame.draw.circle(aura, (70, 200, 255, 28), (aura_r + 2, aura_r + 2), aura_r)
+        surface.blit(aura, aura.get_rect(center=ship_rect.center))
+
+        flame_h = max(8, int(14 + 5 * math.sin(self.time / 50.0)))
+        flame_w = max(5, ship_rect.width // 10)
+        pygame.draw.polygon(
+            surface, config.CYAN,
+            [
+                (ship_rect.centerx - flame_w, ship_rect.bottom - 2),
+                (ship_rect.centerx + flame_w, ship_rect.bottom - 2),
+                (ship_rect.centerx, ship_rect.bottom + flame_h),
+            ],
+        )
         surface.blit(ship, ship_rect)
 
         for btn in self.buttons:
-            font_sz = 14 if btn.action == "account" else (18 if layout.is_compact else 19)
+            font_sz = 14 if btn.action == "account" else (21 if btn.action == "play" else 18)
             btn.draw(surface, self.assets, layout, base_font_size=font_sz)
 
         draw_text_fitted(
-            surface, self.assets, f"Récord local: {self.game.highscore}",
-            layout.font_size(21, min_px=14), config.YELLOW,
-            (cx, layout.y(0.895)), max_w, bold=True,
-        )
-        draw_text_fitted(
             surface, self.assets,
-            f"Hecho por {config.AUTHOR}  ·  v{config.VERSION}  ·  [L] Ranking · [F4] Móvil",
+            f"Hecho por {config.AUTHOR}  ·  v{config.VERSION}",
             layout.font_size(14, min_px=10), config.GREY,
-            (cx, layout.y(0.955)), max_w,
+            (cx, layout.y(0.945)), max_w,
         )

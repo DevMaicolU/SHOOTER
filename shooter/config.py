@@ -15,7 +15,7 @@ from pathlib import Path
 # --------------------------------------------------------------------------- #
 TITLE = "SHOOTER"
 AUTHOR = "Maicol"
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 
 # --------------------------------------------------------------------------- #
 # Rutas (compatibles con PyInstaller)

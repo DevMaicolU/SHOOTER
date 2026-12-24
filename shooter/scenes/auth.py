@@ -11,9 +11,11 @@ from .. import config
 from ..network import ApiError
 from ..ui import (
     ScrollingBackground,
+    Starfield,
     UIButton,
     UILayout,
     draw_panel,
+    draw_spinner,
     draw_text,
     draw_text_fitted,
     extract_pointer_event,
@@ -39,6 +41,7 @@ class AuthScene(Scene):
         super().__init__(game)
         self.mode = initial_mode if initial_mode in ("login", "register") else "login"
         self.background = self._build_background(game.screen_rect.size)
+        self.starfield = Starfield(game.screen_rect.size, count=50, seed=31)
 
         self.username = ""
         self.password = ""
@@ -205,6 +208,7 @@ class AuthScene(Scene):
 
     def on_resize(self, rect: pygame.Rect) -> None:
         self.background = self._build_background(rect.size)
+        self.starfield.resize(rect.size)
         self._rebuild_ui()
 
     # ------------------------------------------------------------------ #
@@ -375,6 +379,7 @@ class AuthScene(Scene):
     def update(self, dt: float) -> None:
         super().update(dt)
         self.background.update(dt)
+        self.starfield.update(dt)
 
         if self._pending_auth_result is not None:
             res, err = self._pending_auth_result
@@ -391,6 +396,7 @@ class AuthScene(Scene):
         self.background.draw(surface)
         if self._overlay_surf is not None:
             surface.blit(self._overlay_surf, (0, 0))
+        self.starfield.draw(surface)
 
         layout = UILayout(surface.get_rect())
         cx = layout.x(0.5)
@@ -451,9 +457,16 @@ class AuthScene(Scene):
             config.WHITE, self._eye_rect.center, anchor="center", shadow=False,
         )
 
-        # Mensaje de error / ayuda entre Contraseña y Botón
-        if self.status_message:
-            msg_y = (self.password_rect.bottom + self.buttons[-1].rect.top) // 2
+        # Mensaje de error / ayuda o spinner animado mientras conecta
+        msg_y = (self.password_rect.bottom + self.buttons[-1].rect.top) // 2
+        if self.submitting:
+            draw_spinner(surface, (cx - 58, msg_y), 9, self.time, config.CYAN)
+            draw_text_fitted(
+                surface, self.assets, "Conectando...",
+                layout.font_size(14, min_px=11), config.CYAN,
+                (cx + 12, msg_y), self._card_rect.width - 60, anchor="center", shadow=False,
+            )
+        elif self.status_message:
             draw_text_fitted(
                 surface, self.assets, self.status_message,
                 layout.font_size(14, min_px=10), self.status_color,

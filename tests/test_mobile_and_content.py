@@ -232,3 +232,17 @@ def test_boss_phases_nova_and_ending_transition(game):
     tap_normalized(game, replay_btn.rect.centerx, replay_btn.rect.centery, finger_id=9)
     assert isinstance(game.scene, GameplayScene)
     assert game.scene.level_index == 0
+
+
+def test_splash_screen_and_clean_production_menu(game):
+    from shooter.scenes import SplashScene
+
+    splash = SplashScene(game, require_auth=False)
+    game.change_scene(splash)
+    assert isinstance(game.scene, SplashScene)
+    for _ in range(100):
+        game.step(1 / 60)
+    assert isinstance(game.scene, MenuScene)
+    actions = {b.action for b in game.scene.buttons}
+    assert "play" in actions and "leaderboard" in actions and "instructions" in actions
+    assert "touch" not in actions and "view" not in actions

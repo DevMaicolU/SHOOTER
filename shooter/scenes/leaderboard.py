@@ -10,10 +10,12 @@ import pygame
 from .. import config
 from ..ui import (
     ScrollingBackground,
+    Starfield,
     UIButton,
     UILayout,
     draw_overlay,
     draw_panel,
+    draw_spinner,
     draw_text,
     draw_text_fitted,
 )
@@ -34,6 +36,7 @@ class LeaderboardScene(Scene):
         self.background = ScrollingBackground(
             self.assets.background(config.LEVELS[-1].background, size=game.screen_rect.size), 16
         )
+        self.starfield = Starfield(game.screen_rect.size, count=45, seed=53)
         self.entries: list[dict[str, Any]] = []
         self.me: dict[str, Any] | None = game.api.cached_stats
         self.total_players = 0
@@ -99,6 +102,7 @@ class LeaderboardScene(Scene):
         self.background = ScrollingBackground(
             self.assets.background(config.LEVELS[-1].background, size=rect.size), 16
         )
+        self.starfield.resize(rect.size)
         self._rebuild_buttons()
 
     def refresh(self) -> None:
@@ -168,10 +172,12 @@ class LeaderboardScene(Scene):
     def update(self, dt: float) -> None:
         super().update(dt)
         self.background.update(dt)
+        self.starfield.update(dt)
 
     def draw(self, surface: pygame.Surface) -> None:
         self.background.draw(surface)
         draw_overlay(surface, (4, 8, 22, 155))
+        self.starfield.draw(surface)
         layout = UILayout(surface.get_rect())
         compact = layout.is_compact
 
@@ -233,10 +239,11 @@ class LeaderboardScene(Scene):
         pygame.draw.line(surface, (60, 110, 160), (inner_l, div_y), (inner_l + inner_w, div_y), 1)
 
         if self.loading and not self.entries:
+            draw_spinner(surface, (rect.centerx, rect.centery - 18), 16, self.time, config.CYAN)
             draw_text_fitted(
-                surface, self.assets, "Cargando clasificación global...",
-                layout.font_size(18, min_px=13), config.WHITE,
-                rect.center, inner_w,
+                surface, self.assets, "Cargando ranking global...",
+                layout.font_size(16, min_px=12), config.WHITE,
+                (rect.centerx, rect.centery + 18), inner_w,
             )
             return
 

@@ -1,6 +1,6 @@
 [project]
 name = "shooter"
-version = "3.1.0"
+version = "3.2.0"
 description = "Juego de naves espaciales 2D hecho con pygame."
 authors = [{ name = "Maicol" }]
 readme = "README.md"
