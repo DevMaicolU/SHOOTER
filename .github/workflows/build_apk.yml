@@ -68,9 +68,9 @@ jobs:
             ~/.buildozer/android/platform/android-ndk-r25b
             ~/.buildozer/android/platform/apache-ant-1.9.4
             ~/.buildozer/cache
-          key: buildozer-u22-p4a2024-pg213-${{ hashFiles('buildozer.spec', 'p4a_recipes/pygame/__init__.py') }}
+          key: buildozer-u22-p4a2024-pg213-simd-${{ hashFiles('buildozer.spec', 'p4a_recipes/pygame/__init__.py') }}
           restore-keys: |
-            buildozer-u22-p4a2024-pg213-
+            buildozer-u22-p4a2024-pg213-simd-
 
       - name: Preparar Android SDK y wrapper sdkmanager compatible con Buildozer
         run: |
@@ -96,6 +96,23 @@ jobs:
         run: |
           export ANDROIDSDK="$ANDROID_HOME"
           buildozer -v android debug
+
+      - name: Verificar símbolos SIMD de pygame en surface.so
+        run: |
+          set -euo pipefail
+          NDK_ROOT="$HOME/.buildozer/android/platform/android-ndk-r25b"
+          LLVM_NM="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          SURFACE_SO="$(find .buildozer -type f -path '*/pygame/surface.so' -print -quit)"
+
+          test -x "$LLVM_NM"
+          test -n "$SURFACE_SO"
+          echo "Revisando $SURFACE_SO"
+          undefined_symbols="$("$LLVM_NM" -D --undefined-only "$SURFACE_SO")"
+          if grep -E 'alphablit_alpha_sse2' <<< "$undefined_symbols"; then
+            echo "Error: surface.so contiene símbolos SIMD SSE2 sin definir."
+            exit 1
+          fi
+          echo "OK: no hay símbolos alphablit_alpha_sse2 sin definir."
 
       - name: Subir APK listo para descargar
         uses: actions/upload-artifact@v4

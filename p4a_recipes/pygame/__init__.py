@@ -27,6 +27,13 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
             with open(join("buildconfig", "Setup.Android.SDL2.in"), encoding="utf-8") as fh:
                 setup_template = fh.read()
 
+            original = "surface src_c/surface.c"
+            assert original in setup_template, "No se encontró la línea surface"
+            setup_template = setup_template.replace(
+                original,
+                "surface src_c/simd_blitters_sse2.c src_c/simd_blitters_avx2.c src_c/surface.c",
+            )
+
             env = self.get_recipe_env(arch)
             env["ANDROID_ROOT"] = join(self.ctx.ndk.sysroot, "usr")
 

@@ -13,7 +13,7 @@ source.exclude_dirs = .git,.github,.venv,.vscode,.pytest_cache,.ruff_cache,build
 source.exclude_patterns = .env,.env.*,*.spec,render.yaml,requirements-server.txt,requirements-dev.txt,README.md
 
 # Versión
-version = 3.2.0
+version = 3.2.1
 
 # Dependencias dentro del APK:
 # - openssl + certifi: permiten HTTPS seguro hacia Render desde Android
